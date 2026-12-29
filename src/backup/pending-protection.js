@@ -1,6 +1,7 @@
 import { hashCanonicalMessage, hashCanonicalChat } from './canonicalize.js';
 import { isHistoricalIndex } from './historical.js';
-import { confirmedJournalRecords } from './pending-journal.js';
+import { nativeChatHash, nativeMessageHash } from './native-content.js';
+import { confirmedJournalRecords, pendingRecordFingerprint } from './pending-journal.js';
 
 // The existing durable pending record is also the repair journal. Requirements
 // travel with the captured content, rather than living only in a page's cache.
@@ -20,12 +21,32 @@ export function protectPendingRecord(record, settings, chatLength) {
   return { ...record, backupTargets };
 }
 
-export function pendingRepairTriggers(records, current, settings, { historicalOnly = false } = {}) {
+export function pendingRepairTriggers(records, current, settings, { historicalOnly = false, verifiedRecords = [] } = {}) {
   const triggers = [];
+  const currentHash = verifiedRecords.length ? nativeChatHash(current.chat) : null;
+  const verified = new Map(verifiedRecords.filter(record => record.verifiedNativeHash === currentHash
+    && record.verifiedRecordHash === pendingRecordFingerprint(record)
+    && (!record.verifiedIntegrity || record.verifiedIntegrity === current.identity.meta?.chatIntegrity)
+    && Array.isArray(record.verifiedHistoricalCopies)).map(record => [record.id, record]));
   const journal=records.some(row=>row.pendingFormat)?confirmedJournalRecords(records,current.identity.chatKey,current.chat):{ids:[],proofs:new Map()};
   const journalIds=new Set(journal.ids);
   for (const record of records) {
     if (record.chatKey !== current.identity.chatKey) continue;
+    const proof = verified.get(record.id);
+    if (proof) {
+      if (!historicalOnly && record.pendingType === 'operation' && record.afterLength < record.beforeLength) {
+        triggers.push({ eventName: 'message_deleted', args: [] });
+      }
+      if (!historicalOnly || record.backupTargets?.includes('historical_changes')) {
+        for (const copy of proof.verifiedHistoricalCopies) {
+          const message = current.chat[copy.messageIndex];
+          if (message && nativeMessageHash(message) === copy.nativeHash) {
+            triggers.push({ eventName: 'message_edited', args: [copy.messageIndex] });
+          }
+        }
+      }
+      continue;
+    }
     if(!record.pendingFormat&&journalIds.has(record.id)) {
       for(const proof of journal.proofs?.get(record.id)?.historical??[])triggers.push({eventName:'message_edited',args:[proof.messageIndex]});
       continue;

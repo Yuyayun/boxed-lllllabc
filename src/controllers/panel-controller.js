@@ -398,7 +398,7 @@ export function createPanelController({
       if (getLatestStatus().code === "full-frozen") {
         const pending = await readCurrentPending(current.identity.chatKey);
         setStatus(pending.length
-          ? createDisplayStatus("checking", "正在检查保存状态", "", pending)
+          ? createDisplayStatus("unconfirmed", "酒馆保存待确认", "", pending)
           : createDisplayStatus("saved", "酒馆聊天已保存"));
       }
     } finally {

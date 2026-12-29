@@ -87,7 +87,7 @@ export function createIndexedDbStorage({ openDatabase = database.openBackupDatab
       let db = await recovery.read('open', [], openDatabase), closed = false;
       const invalidate = () => { db?.close(); db = null; };
       const connection = async () => { if (closed) throw new Error('备份会话已关闭。'); return db ??= await openDatabase(); };
-      const session = { close() { closed = true; invalidate(); }, capabilities: { boundedBackup: 1, pendingBackupProof: 1, pendingJournal: 1 } };
+      const session = { close() { closed = true; invalidate(); }, capabilities: { boundedBackup: 1, pendingBackupProof: 1, pendingJournal: 1, pendingChainCleanup: 1 } };
       const readNames = new Set(['getChatMeta','getRecentMessages','getFullMessages','getHistoricalChanges','getPendingChanges','getBackupCatalogData','getBackupCatalog','getBackupSummary','getBackupPage','getBackupCatalogPage','getBackupWriteStatus','getSnapshotHeader','getSnapshotMessages','listSnapshots']);
       const install = (name, operation) => {
         session[name] = async (...args) => {

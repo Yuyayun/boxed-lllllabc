@@ -9,11 +9,11 @@ import {
 import { confirmedJournalRecords, isJournalRecord, pendingRecordFingerprint } from '../backup/pending-journal.js';
 import { nativeChatHash, nativeMessageHash } from '../backup/native-content.js';
 
-export function comparePendingWithBackend(pendingRecords, backendChat, { recentLimit,snapshotIds=new Set() } = {}) {
+export function comparePendingWithBackend(pendingRecords, backendChat, { recentLimit,snapshotIds=new Set(),verifiedIntegrity=null } = {}) {
   const backendMessages = stripChatHeader(backendChat);
   const confirmedIds = [];
   const remaining = [];
-  const records=pendingRecords??[], journal=confirmedJournalRecords(records,records[0]?.chatKey,backendMessages,{snapshotIds});
+  const records=pendingRecords??[], journal=confirmedJournalRecords(records,records[0]?.chatKey,backendMessages,{snapshotIds,verifiedIntegrity});
   const journalIds=new Set(journal.ids),proofs=new Map(),byId=new Map(records.map(row=>[row.id,row]));
 
   for (const record of pendingRecords ?? []) {
@@ -22,12 +22,17 @@ export function comparePendingWithBackend(pendingRecords, backendChat, { recentL
     const observedSaved=record.pendingFormat===1&&record.pendingType==='observation_gap'&&record.chatLength===backendMessages.length&&record.nativeChatHash===nativeChatHash(backendMessages);
     if(journalIds.has(record.id)||observedSaved) {
       const detail=journal.proofs?.get(record.id),limit=Math.max(1,Math.min(200,Number.parseInt(recentLimit??record.recentLimit,10)||20)),recentCount=Math.min(limit,backendMessages.length);
-      proofs.set(record.id,{verifiedNativeHash:observedSaved?record.nativeChatHash:journal.hash,verifiedRecordHash:pendingRecordFingerprint(record),
+      if (!observedSaved && (!Array.isArray(detail?.historical) || detail.superseded && !journal.proofs?.has(detail.via))) {
+        remaining.push(record);
+        continue;
+      }
+      proofs.set(record.id,{verifiedCleanupVersion:1,verifiedIntegrity,verifiedPartPositions:observedSaved?[]:detail.positions,
+        verifiedNativeHash:observedSaved?record.nativeChatHash:journal.hash,verifiedRecordHash:pendingRecordFingerprint(record),
         verifiedLength:backendMessages.length,verifiedRecentHash:nativeChatHash(backendMessages.slice(-limit)),
         verifiedRecentCount:recentCount,verifiedRecentFirstIndex:recentCount?backendMessages.length-recentCount:null,verifiedRecentLastIndex:recentCount?backendMessages.length-1:null,
-        verifiedHistoricalCopies:(detail?.historical??[]).filter(item=>item.messageIndex<backendMessages.length-limit),
+        verifiedHistoricalCopies:(observedSaved?[]:detail.historical).filter(item=>item.messageIndex<backendMessages.length-limit),
         ...(detail?.superseded?{verifiedSupersededBy:detail.via,verifiedSupersedingHash:pendingRecordFingerprint(byId.get(detail.via)),
-          verifiedSupersedingHistoricalCopies:(journal.proofs?.get(detail.via)?.historical??[]).filter(item=>item.messageIndex<backendMessages.length-limit)}:{})});
+          verifiedSupersedingHistoricalCopies:journal.proofs.get(detail.via).historical.filter(item=>item.messageIndex<backendMessages.length-limit)}:{})});
       confirmedIds.push(record.id);continue;
     }
     if(record.pendingFormat){remaining.push(record);continue;}

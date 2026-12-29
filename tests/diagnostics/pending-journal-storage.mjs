@@ -21,7 +21,7 @@ async function fixture({length=5,full=true}={}) {
   backend=structuredClone(current.chat);
   const settings={enabled:true,fullBackupEnabled:full,recentBackupEnabled:true,historicalBackupEnabled:true,recentLimit:2,backendVerifyDelayMs:0};
   const call=(method,...args)=>{const run=queue.then(()=>repo.execute(method,args));queue=run.catch(()=>{});return run;};
-  const session=new Proxy({capabilities:{boundedBackup:1,pendingJournal:1},close(){}},{get:(o,k)=>k==='then'?undefined:o[k]??((...args)=>call(k,...args))});
+  const session=new Proxy({capabilities:{boundedBackup:1,pendingJournal:1,pendingChainCleanup:1},close(){}},{get:(o,k)=>k==='then'?undefined:o[k]??((...args)=>call(k,...args))});
   const storage={open:async()=>session},getContextReader=()=>({readCurrentChat:()=>current});
   let verifier;
   const coordinator=createBackupCoordinator({storage,getContextReader,getSettings:()=>settings,getLatestStatus:()=>status,setStatus:s=>{status=s;},refreshVisiblePanel:async()=>{},
@@ -99,7 +99,7 @@ for(const full of [false,true])test(`explicit restore retires superseded legacy 
  }finally{await f.close();}
 });
 
-test('partial cleanup survives restart and Rename recomputes valid supersedes fingerprints',async()=>{
+test('isolated message copy cleanup is rejected and Rename preserves recoverability',async()=>{
  const f=await fixture({full:false});try{
   f.current.chat[0].mes='older operation';f.emit('message_edited',0);await f.flush();const old=await f.pending();
   const target=[{mes:'chosen'}],intent=createRestoreJournal({chat:f.current.chat,targetChat:target,chatKey,pending:old}).map(row=>protectPendingRecord(row,f.settings,1));await f.call('putPendingChanges',intent);
@@ -115,7 +115,7 @@ test('partial cleanup survives restart and Rename recomputes valid supersedes fi
   await f.coordinator.runBackupNow({eventName:'restore-complete',args:[]});f.save();
   // Simulate cancellation between small cleanup pages.
   const part=expected.find(row=>row.kind==='restore'&&row.pendingType==='message_part');
-  assert.deepEqual(await f.call('deletePendingChangesIfUnchanged',[part]),[part.id]);
+  assert.deepEqual(await f.call('deletePendingChangesIfUnchanged',[part]),[]);
   const remaining=await f.pending(),plan=createPendingRestorePlan({chat:current,chatKey:newKey,pending:remaining});assert.equal(plan.blockedReason,'');assert(plan.canResave);
   await f.verify();assert.equal((await f.pending()).length,0);
  }finally{await f.close();}

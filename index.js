@@ -35,6 +35,7 @@ import {
   renderUpdateState,
 } from "./src/ui/extension-info.js";
 import { openStorageWarningDialog, renderSettingsStorage } from "./src/ui/storage-status.js";
+import { createVerificationLogRecorder } from './src/storage/verification-log.js';
 import {createRecoveryLogRecorder} from './src/storage/recovery-log.js';
 import { createLocalRecovery } from './src/storage/local-recovery.js';
 import { createLocalRecoveryUi } from './src/ui/local-recovery.js';
@@ -52,6 +53,10 @@ const adapters = { indexeddb: createIndexedDbStorage({onLegacyProgress:r=>switch
 }}), sqlite: createSqliteStorage({ getRequestHeaders,onStatus:health=>{switchUi?.connection(health);runtimeLogUi?.connection(health);},onLogStatus:health=>runtimeLogUi?.logStatus(health),onProgress:state=>switchUi?.monitor(state) }) };
 const backupStorage = createManagedStorage({ control: storageControl, adapters });
 const recoveryLog=createRecoveryLogRecorder({send:event=>adapters.sqlite.recordRecoveryEvent(event),getStorageMode:()=>backupStorage.getMode()});
+const verificationLog = createVerificationLogRecorder({
+  send: event => adapters.sqlite.recordRecoveryEvent(event),
+  getStorageMode: () => backupStorage.getMode(),
+});
 const operationGate = createOperationGate();
 let switchUi;
 let snapshotController;
@@ -174,6 +179,7 @@ function initializeControllers() {
     isGenerating,
     preparePendingVerification: (...args) => backupCoordinator.preparePendingVerification(...args),
     recordRecovery:recoveryLog.record,
+    recordVerification: verificationLog.record,
     storage: backupStorage,
     getContextReader,
     getSettings,

@@ -7,6 +7,7 @@ import {
 import { hashCanonicalChat } from "../backup/canonicalize.js";
 import { createHistoricalRecord } from "../backup/historical.js";
 import { createPendingRecords, summarizePendingChanges } from "../backup/pending.js";
+import { nativeChatHash, nativeMessageHash } from '../backup/native-content.js';
 import { createPendingObserver } from '../backup/pending-journal.js';
 import { createBackupStatus, refreshRecentBackup } from "../backup/recent.js";
 import { defaultBackupStorage } from "../storage/service.js";
@@ -208,7 +209,15 @@ export function createBackupCoordinator({
     }
     backupProblems.delete(current.identity.chatKey);
     backupRepairs.delete(current.identity.chatKey);
-    const pending = await readCurrentPending(current.identity.chatKey);
+    let pending;
+    try {
+      pending = await readCurrentPending(current.identity.chatKey);
+    } catch (error) {
+      const status = await prioritizeFullBackupStatus(current.identity.chatKey, backupFailureStatus(error, '读取'));
+      setStatus(status);
+      await refreshVisiblePanel();
+      return status;
+    }
     const requestedStatus = fullStatus?.code === "full-frozen"
       ? fullStatus
       : fullStatus?.code === "full-awaiting-confirmation"
@@ -489,7 +498,7 @@ export function createBackupCoordinator({
     }
   }
 
-  async function refreshHistoricalBackup({ current, settings, triggers }) {
+  async function refreshHistoricalBackup({ current, settings, triggers, verifiedSource = () => true }) {
     if (!settings.enabled || !settings.historicalBackupEnabled) {
       return;
     }
@@ -514,7 +523,8 @@ export function createBackupCoordinator({
       try {
         await writeBackupRecords(session, { chatKey: current.identity.chatKey, store: 'historical_changes', rows: records, sourceUnchanged: () => {
           const live = getContextReader().readCurrentChat();
-          return live.ok && live.identity.chatKey === current.identity.chatKey && records.every(record => hashCanonicalMessage(live.chat[record.messageIndex]) === record.canonicalHash);
+          return verifiedSource(live) && live.ok && live.identity.chatKey === current.identity.chatKey
+            && records.every(record => nativeMessageHash(live.chat[record.messageIndex]) === nativeMessageHash(record.message.raw));
         } });
         if (session.capabilities?.boundedBackup) return;
         const historicalChanges = await session.getHistoricalChanges(current.identity.chatKey);
@@ -526,7 +536,6 @@ export function createBackupCoordinator({
         session.close();
       }
     } catch (error) {
-      console.error("[boxed-lllllabc] 历史楼层备份失败", error);
       return backupFailureStatus(error);
     }
   }
@@ -534,13 +543,21 @@ export function createBackupCoordinator({
   async function ensurePendingBackups({ current, records, shouldContinue = () => true }) {
     const live = getContextReader().readCurrentChat(), settings = getSettings();
     if (!shouldContinue() || !live.ok || live.identity.chatKey !== current.identity.chatKey) return createDisplayStatus('checking', '备份正在补全');
+    const verifiedRecords = records.filter(record => record.verifiedCleanupVersion === 1);
+    const target = verifiedRecords[0];
+    const verifiedSource = source => !target || shouldContinue() && source.ok
+      && source.identity.chatKey === current.identity.chatKey
+      && source.identity.meta?.chatIntegrity === current.identity.meta?.chatIntegrity
+      && nativeChatHash(source.chat) === target.verifiedNativeHash;
+    if (!verifiedSource(live)) return createDisplayStatus('unconfirmed', '聊天已变化，等待重新核对');
     records = [...new Map([...(backupRepairs.get(live.identity.chatKey) ?? []), ...records].map(record => [record.id, record])).values()];
     if (records.some(record => Number.isInteger(record.messageIndex) && hashCanonicalMessage(live.chat[record.messageIndex]) !== record.canonicalHash)) return createDisplayStatus('checking', '聊天已变化，等待接续备份');
-    if (records.some(record => record.backupTargets?.some(target => target === 'full_messages' && !settings.fullBackupEnabled || target === 'historical_changes' && !settings.historicalBackupEnabled))) return createDisplayStatus('checking', '备份已暂停，保护记录仍保留');
-    const triggers = pendingRepairTriggers(records, live, settings);
-    const historical = await refreshHistoricalBackup({ current: live, settings, triggers: pendingRepairTriggers(records, live, settings, { historicalOnly: true }) });
+    if (records.some(record => record.backupTargets?.some(target => target === 'full_messages' && !settings.fullBackupEnabled || target === 'historical_changes' && !settings.historicalBackupEnabled || target === 'recent_messages' && !settings.recentBackupEnabled))) return createDisplayStatus('unconfirmed', target ? '酒馆已保存，备份待补全' : '备份待补全', '需要的备份已关闭，保护记录继续保留。', records);
+    const triggers = pendingRepairTriggers(records, live, settings, { verifiedRecords });
+    const historical = await refreshHistoricalBackup({ current: live, settings, verifiedSource,
+      triggers: pendingRepairTriggers(records, live, settings, { historicalOnly: true, verifiedRecords }) });
     if (historical) return historical;
-    if (!shouldContinue()) return createDisplayStatus('checking', '备份正在补全');
+    if (!verifiedSource(getContextReader().readCurrentChat()) || !shouldContinue()) return createDisplayStatus('unconfirmed', '聊天已变化，等待重新核对');
     const full = await refreshFullBackup({ current: live, settings, triggers, reason: 'pending-backup-repair', pendingRecords: records });
     if (full) return full;
     if (settings.recentBackupEnabled) {

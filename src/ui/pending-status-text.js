@@ -1,4 +1,5 @@
 const messages = {
+  '当前聊天已保存，旧改动待确认': scope => scope.type === 'floors' ? `当前聊天已保存，${scope.label}旧改动待确认` : '当前聊天已保存，旧改动待确认',
   '正在检查保存状态': scope => scope.type === 'delete' ? `正在核对${scope.label}结果` : `正在核对${scope.label}是否已保存`,
   '酒馆保存待确认': scope => scope.type === 'delete' ? `${scope.label}待确认` : `${scope.label}保存待确认`,
   '无法确认保存状态': scope => scope.type === 'delete' ? `暂时无法核对${scope.label}结果` : `暂时无法核对${scope.label}是否已保存`,

@@ -66,6 +66,8 @@ export function createSettingsController({
         await runBackupNow({ eventName: "manual-refresh", args: [], verifyNow: true });
         await getPanelController()?.refreshVisiblePanel();
         await refreshStorageOverview();
+      } catch {
+        globalThis.toastr?.warning?.('本次检查未完成，请稍后重试。', '箱装辣白菜');
       } finally {
         setActionButtonBusy(button, false, "检查保存状态");
       }

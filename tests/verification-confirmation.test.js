@@ -60,15 +60,69 @@ for (const path of ['pending', 'snapshot']) {
   });
 }
 
-test('自动核对读取 pending 失败时有限重试，保留原状态且不产生未处理拒绝', async t => {
+test('自动核对读取 pending 失败时有限重试，最后显示无法确认', async t => {
   t.mock.method(console, 'warn', () => {});
   const callbacks = []; let reads = 0, next = 0, latest = { code: 'saved' };
   const verifier = createBackendVerifier({
     getSettings: () => ({ enabled: true }), getContextReader: () => ({ readCurrentChat: () => ({ ok: true, identity: { chatKey: 'chat' }, chat: [] }) }),
     getLatestStatus: () => latest, setStatus: status => { latest = status; }, readCurrentPending: async () => { reads++; throw new Error('read unavailable'); },
+    prioritizeFullBackupStatus: async (_key, status) => status, refreshVisiblePanel: async () => {},
+    createDisplayStatus: code => ({ code }),
     retryDelays: [1, 2], setTimer: callback => { callbacks.push(callback); return ++next; }, clearTimer() {},
   });
   verifier.scheduleBackendVerification('chat', 0, 0);
   for (let n = 0; callbacks.length && n < 5; n++) await callbacks.shift()();
-  assert.equal(reads, 3); assert.equal(callbacks.length, 0); assert.equal(latest.code, 'saved');
+  assert.equal(reads, 3); assert.equal(callbacks.length, 0); assert.equal(latest.code, 'verify-unavailable');
+});
+
+test('旧任务等待面板时，新任务的定时器独立存活', async () => {
+  const timers = new Map(), abandoned = [];
+  let wrapped, started, finish, latest, serial = 0, readCount = 0;
+  const waiting = new Promise(resolve => { started = resolve; });
+  const viewport = new Promise(resolve => { finish = resolve; });
+  const chat = [{ mes: 'current' }];
+  const pending = [createMessageRecord({ chatKey: 'chat', messageIndex: 0, kind: 'message_edit', message: chat[0] })];
+  wrapped = createBackendVerifier({
+    getSettings: () => ({ enabled: true }),
+    getContextReader: () => ({ readCurrentChat: () => ({ ok: true, identity: { chatKey: 'chat' }, chat }) }),
+    getLatestStatus: () => latest, setStatus: status => { latest = status; },
+    createDisplayStatus: (code, shortText) => ({ code, shortText }),
+    prioritizeFullBackupStatus: async (_key, status) => status, updateBackendMeta: async () => {},
+    readCurrentPending: async () => pending, readBackend: async () => { readCount++; return { ok: false }; },
+    refreshVisiblePanel: async () => { started(); await viewport; },
+    setTimer: callback => { timers.set(++serial, callback); return serial; },
+    clearTimer: id => { if (timers.has(id)) abandoned.push(timers.get(id)); timers.delete(id); },
+    retryDelays: [1],
+  });
+  const first = wrapped.verifyBackendNow({ chatKey: 'chat' });
+  await waiting;
+  wrapped.scheduleBackendVerification('chat', 1, 1);
+  assert.equal(timers.size, 1);
+  finish();
+  await first;
+  assert.equal(timers.size, 1, '旧任务不得取消新任务');
+  const staleCallback = timers.values().next().value;
+  wrapped.scheduleBackendVerification('chat', 1, 1);
+  await staleCallback();
+  assert.equal(timers.size, 1, '旧回调不得释放新任务句柄');
+  assert.equal(abandoned.length, 1);
+  const [id, callback] = timers.entries().next().value;
+  timers.delete(id); await callback();
+  assert.equal(readCount, 2);
+  assert.equal(latest.code, 'verify-unavailable');
+});
+
+test('仍有效的手动核对收到 AbortError 会结束核对状态，并保留面板外的错误边界', async () => {
+  let latest = { code: 'checking' };
+  const verifier = createBackendVerifier({
+    getSettings: () => ({ enabled: true }),
+    getContextReader: () => ({ readCurrentChat: () => ({ ok: true, identity: { chatKey: 'chat' }, chat: [] }) }),
+    getLatestStatus: () => latest, setStatus: status => { latest = status; },
+    createDisplayStatus: code => ({ code }), prioritizeFullBackupStatus: async (_key, status) => status,
+    refreshVisiblePanel: async () => { throw new Error('panel failed'); },
+    readCurrentPending: async () => { throw Object.assign(new Error('interrupted'), { name: 'AbortError' }); },
+    retryDelays: [],
+  });
+  assert.equal((await verifier.verifyBackendNow({ chatKey: 'chat' })).code, 'verify-unavailable');
+  assert.equal(latest.code, 'verify-unavailable');
 });

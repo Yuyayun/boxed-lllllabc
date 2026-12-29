@@ -45,7 +45,7 @@ export async function runPendingJournalContract({adapter=createIndexedDbStorage(
    const intent=createRestoreJournal({chat:current.chat,targetChat:[{mes:'chosen'}],chatKey:key,pending:[]}).map(row=>protectPendingRecord(row,settings,1));
    await use(s=>s.putPendingChanges(intent));current.chat=[{mes:'chosen'}];disk=structuredClone(current.chat);await coordinator.runBackupNow({eventName:'restore-complete',args:[]});
    const rows=await read('pending_changes'),proof=comparePendingWithBackend(rows,disk,{recentLimit:2}),part=rows.find(row=>row.pendingType==='message_part');
-   const removed=await use(s=>s.deletePendingChangesIfUnchanged([{...part,...proof.proofs.get(part.id)}]));assert(removed.includes(part.id),'部分清理未完成');
+   const removed=await use(s=>s.deletePendingChangesIfUnchanged([{...part,...proof.proofs.get(part.id)}]));assert(!removed.length,'独立消息副本被提前清理');
    const remaining=await read('pending_changes'),resave=createPendingRestorePlan({chat:current.chat,chatKey:key,pending:remaining});assert(!resave.blockedReason&&resave.canResave,'重启后无法识别部分已核销记录');
    await verifier.verifyBackendNow({chatKey:key});assert(!(await read('pending_changes')).length,'部分清理后未接续');checks.push(`full=${full}:partial-cleanup-resume`);
    // Original old-client bulk replacement must fail without changing rows.

@@ -54,7 +54,7 @@ export function createSqliteStorage({ fetchImpl = globalThis.fetch, getRequestHe
       finally{clearTimeout(timer);}
     },
     async recordRecoveryEvent(event){
-      if(logCapabilities.recoveryLogs!==1)return false;
+      if(logCapabilities[event.kind === 'verification' ? 'verificationLogs' : 'recoveryLogs']!==1)return false;
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),logTimeoutMs);
       try{const result=await request('logs/event',{protocol:STORAGE_PROTOCOL,...event},controller.signal);if(!result.ok)throw new Error(result.reason);logRequestFailed=result.logHealth?.available===false;onLogStatus(result.logHealth??{available:true});return true;}
       catch(error){logRequestFailed=true;onLogStatus({available:false});throw error;}
