@@ -2,7 +2,7 @@
 
 SillyTavern 聊天保存状态与备份扩展，帮助你查看备份、找回丢失或误改的聊天内容。
 
-**最新正式版：1.0.5-fix** · [正式版下载](https://github.com/Yuyayun/boxed-lllllabc/releases/tag/v1.0.5-fix)。合并保存确认、候选回复、旧记录恢复、运行日志和浏览器本地故障处理的补修。
+**最新正式版：1.0.5-fix.2** · [版本页面](https://github.com/Yuyayun/boxed-lllllabc/releases/tag/v1.0.5-fix.2)。合并保存核对、候选回复、旧记录恢复、运行日志和浏览器本地故障处理的补修。
 
 只安装前端就能使用浏览器本地备份（IndexedDB）。[服务器插件](https://github.com/Yuyayun/boxed-lllllabc-server)是可选组件；安装后仍由你决定是否切换位置，不会自动迁移，也不会同步两个位置的数据。
 
@@ -10,9 +10,9 @@ SillyTavern 聊天保存状态与备份扩展，帮助你查看备份、找回�
 
 本版改善正常回复、候选回复和流式结束后的保存核对，修复生成候选时切后台再返回导致核对无法收尾的问题。
 
-正常更新保留原有备份，无需清库或重新迁移。建议前后端一并更新到 1.0.5-fix；前端仍可搭配后端 1.0.5 使用，完整的恢复过程日志需要更新后端。无法核对的旧待确认记录继续保留，不会因更新直接清除。详见[更新日志](CHANGELOG.md)、[本地故障处理与救援文件说明](docs/LOCAL_BACKUP_RECOVERY.md)、[本地存储验收](docs/acceptance/2026-11-26-indexeddb-recovery.md)、[旧恢复验收](docs/acceptance/2026-11-25-legacy-recovery-fix.md)及[候选回复与保存收尾验收](docs/acceptance/2026-11-26-swipe-finalization.md)。
+正常更新保留原有备份，无需清库或重新迁移。建议前后端一并更新到 1.0.5-fix.2；前端仍可搭配后端 1.0.5 使用，完整的恢复过程日志需要更新后端。无法核对的旧待确认记录继续保留，不会因更新直接清除。详见[更新日志](CHANGELOG.md)、[本地故障处理与救援文件说明](docs/LOCAL_BACKUP_RECOVERY.md)、[本地存储验收](docs/acceptance/2026-11-26-indexeddb-recovery.md)、[旧恢复验收](docs/acceptance/2026-11-25-legacy-recovery-fix.md)及[候选回复与保存收尾验收](docs/acceptance/2026-11-26-swipe-finalization.md)。
 
-服务器备份建议将前后端一并更新至 1.0.5-fix；纯前端仍可独立工作。详情见[实现与验收](docs/acceptance/2026-11-24-pending-recovery.md)及[正式发布核对](docs/acceptance/release-1.0.5-fix.md)。
+服务器备份建议将前后端一并更新至 1.0.5-fix.2；纯前端仍可独立工作。详情见[实现与验收](docs/acceptance/2026-11-24-pending-recovery.md)及[正式发布核对](docs/acceptance/release-1.0.5-fix.md)。
 
 升级会保留现有备份和未保存记录。浏览器数据库版本升至 9，防止旧前端误改新版记录；同一浏览器升级后不能直接降回 1.0.4。SQLite schema 仍为 4，存储协议仍为 6，不需要清库或重新迁移。
 
@@ -20,7 +20,7 @@ SillyTavern 聊天保存状态与备份扩展，帮助你查看备份、找回�
 
 ## 安装与更新
 
-在酒馆的扩展安装入口输入本仓库地址，即可安装 main 上的正式版。也可以从正式发布页面下载 `boxed-lllllabc-v1.0.5-fix.zip`，解压后将其中的 `boxed-lllllabc` 目录放到酒馆的：
+在酒馆的扩展安装入口输入本仓库地址，即可安装 main 上的正式版。也可以从版本页面下载 `boxed-lllllabc-v1.0.5-fix.2.zip`，解压后将其中的 `boxed-lllllabc` 目录放到酒馆的：
 
 ```text
 public/scripts/extensions/third-party/boxed-lllllabc

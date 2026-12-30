@@ -17,14 +17,14 @@ test("发布元数据指向真实 GitHub 仓库", async () => {
   const changelog = await readProjectFile("CHANGELOG.md");
 
   assert.equal(manifest.homePage, REPOSITORY_URL);
-  assert.equal(manifest.version, "1.0.5-fix");
+  assert.equal(manifest.version, "1.0.5-fix.2");
   assert.equal(packageJson.version, manifest.version);
   assert.equal(packageJson.homepage, REPOSITORY_URL);
   assert.equal(packageJson.repository.url, `git+${REPOSITORY_URL}.git`);
   assert.ok((await readProjectFile("settings.html")).includes(`id="boxed-lllllabc-version">Ver ${manifest.version}</`));
   assert.match(changelog, new RegExp(`^##\\s+${manifest.version.replaceAll(".", "\\.")}(?:\\s|$)`, "m"));
   const announcement = parseVersionChangelog(changelog, manifest.version);
-  assert.equal(announcement?.date, '2026-11-26');
+  assert.equal(announcement?.date, '2026-12-29');
   const announcementText = announcement.blocks.flatMap(block => block.items ?? [block.text]).join('\n');
   assert.match(announcementText, /连续聊天内容恢复/);
   assert.match(announcementText, /后端 1\.0\.5 使用/);
@@ -34,7 +34,7 @@ test("发布元数据指向真实 GitHub 仓库", async () => {
   assert.match(announcementText, /运行日志/);
   assert.match(announcementText, /旧待确认记录/);
   assert.deepEqual(announcement.blocks.filter(block => block.type === 'heading').map(block => block.text), ['保存与恢复', '本地备份与排查', '更新说明']);
-  assert.doesNotMatch(changelog, /^##\s+1\.0\.5-fix\.[12](?:\s|$)/m);
+  assert.doesNotMatch(changelog, /^##\s+1\.0\.5-fix\.1(?:\s|$)/m);
   const readme = await readProjectFile('README.md');
   assert.ok(readme.includes(`最新正式版：${manifest.version}`));
   assert.ok(readme.includes(`${REPOSITORY_URL}/releases/tag/v${manifest.version}`));
